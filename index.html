@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book a FZONE Bike</title>
+<meta name="claude:search" content="Booking calendar for FZONE Bike motorbike rental in Kuala Lumpur. Pick a bike, tap pickup and return dates, see the rental price and deposit, then send the request on WhatsApp. Soft grey calendar design for phones.">
+<style>
+  :root { --navy:#3a475a; --soft:#dbe3ec; --card:#eaeef3; --bg:#f4f6f9; --grey:#6b778a; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:"DM Sans",-apple-system,Helvetica,Arial,sans-serif; background:var(--bg); color:var(--navy); }
+  main { max-width:420px; margin:0 auto; padding:16px 16px 28px; }
+  h1 { font-weight:200; font-size:30px; letter-spacing:1px; text-align:center; margin:4px 0 14px; text-transform:uppercase; }
+  button { font:inherit; color:inherit; border:0; background:none; cursor:pointer; }
+  button:disabled { cursor:default; }
+  .panel { background:#fff; border-radius:22px; padding:14px 10px 16px; box-shadow:0 4px 18px rgba(58,71,90,.10); }
+  .top { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+  .month { background:var(--soft); border-radius:999px; padding:8px 18px; font-weight:600; }
+  .nav { width:40px; height:40px; border-radius:50%; font-size:22px; }
+  .nav:disabled { opacity:.25; }
+  .grid { display:grid; grid-template-columns:repeat(7,1fr); row-gap:6px; justify-items:center; }
+  .dow { font-size:13px; color:var(--grey); padding-bottom:6px; }
+  .day { width:40px; height:40px; max-width:100%; border-radius:50%; background:var(--soft); font-size:14px; }
+  .day:disabled { background:none; color:#c3ccd8; }
+  .day.booked:disabled { text-decoration:line-through; }
+  .day.today { background:#fff; border:1.5px solid var(--navy); }
+  .day.between { background:#aab8ca; color:#fff; }
+  .day.end { background:var(--navy); color:#fff; border:0; }
+  h2 { font-size:14px; text-transform:uppercase; margin:18px 0 8px; }
+  .bikes { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .bike { background:var(--card); border-radius:16px; padding:12px; text-align:left; border:2px solid transparent; }
+  .bike small { display:block; color:var(--grey); margin-top:2px; }
+  .bike[aria-pressed="true"] { background:#fff; border-color:var(--navy); }
+  .summary { background:var(--card); border-radius:16px; padding:14px; margin-top:14px; line-height:1.7; }
+  .summary b { float:right; }
+  .book { display:block; width:100%; margin-top:14px; padding:15px; border-radius:999px; background:var(--navy); color:#fff; font-weight:700; text-align:center; text-decoration:none; }
+  .book[aria-disabled="true"] { opacity:.35; pointer-events:none; }
+  .note { font-size:12px; color:var(--grey); text-align:center; margin-top:10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>FZONE Bike</h1>
+  <h2>1. Choose your bike</h2>
+  <div class="bikes" id="bikes"></div>
+  <h2>2. Tap pickup date, then return date</h2>
+  <div class="panel">
+    <div class="top">
+      <button class="nav" id="prev" aria-label="Previous month">&#8249;</button>
+      <span class="month" id="month"></span>
+      <button class="nav" id="next" aria-label="Next month">&#8250;</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+  <div class="summary" id="summary" aria-live="polite"></div>
+  <a class="book" id="book" target="_blank" rel="noopener">Book on WhatsApp</a>
+  <p class="note">We confirm availability and pickup time on WhatsApp.<br>Sri Angsana Hilir, Jalan Hilir 3, KL</p>
+</main>
+<script>
+// Booked days per bike, written as "2027-01-10". Edit these after each confirmed booking.
+const BIKES = [
+  { name:"Honda ADV 160",      rate:120, booked:["2027-01-10","2027-01-11"] },
+  { name:"Aveta Vanguard 250", rate:150, booked:[] }
+];
+const DEPOSIT = 100, PHONE = "60193821216";
+
+const $ = id => document.getElementById(id);
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const nice = d => d.toLocaleDateString("en-GB",{ day:"numeric", month:"short", year:"numeric" });
+const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+let view = new Date(today.getFullYear(), today.getMonth(), 1), bike = 0, start = null, end = null;
+
+const isBooked = d => BIKES[bike].booked.includes(iso(d));
+function clash(a,b){ for (let d=new Date(a); d<=b; d.setDate(d.getDate()+1)) if (isBooked(d)) return true; return false; }
+
+function pick(d){
+  if (!start || end || d <= start || clash(start,d)) { start = d; end = null; }
+  else end = d;
+  draw();
+}
+
+function draw(){
+  $("bikes").replaceChildren(...BIKES.map((b,i) => {
+    const el = document.createElement("button");
+    el.className = "bike"; el.setAttribute("aria-pressed", i===bike);
+    el.innerHTML = `<strong>${b.name}</strong><small>RM${b.rate} per day</small>`;
+    el.onclick = () => { bike = i; start = end = null; draw(); };
+    return el;
+  }));
+
+  $("month").textContent = view.toLocaleDateString("en-GB",{ month:"long", year:"numeric" });
+  $("prev").disabled = view <= today;
+
+  const cells = ["Mo","Tu","We","Th","Fr","Sa","Su"].map(t => {
+    const el = document.createElement("span"); el.className = "dow"; el.textContent = t; return el;
+  });
+  for (let i = (view.getDay()+6)%7; i > 0; i--) cells.push(document.createElement("span"));
+  const days = new Date(view.getFullYear(), view.getMonth()+1, 0).getDate();
+  for (let n = 1; n <= days; n++) {
+    const d = new Date(view.getFullYear(), view.getMonth(), n);
+    const el = document.createElement("button");
+    el.className = "day"; el.textContent = n; el.dataset.date = iso(d);
+    el.setAttribute("aria-label", nice(d));
+    if (isBooked(d)) el.classList.add("booked");
+    if (d < today || isBooked(d)) el.disabled = true;
+    if (+d === +today) el.classList.add("today");
+    if (start && end && d > start && d < end) el.classList.add("between");
+    if ((start && +d === +start) || (end && +d === +end)) el.classList.add("end");
+    el.onclick = () => pick(d);
+    cells.push(el);
+  }
+  $("grid").replaceChildren(...cells);
+
+  const link = $("book");
+  if (!end) {
+    $("summary").textContent = start ? `Pickup: ${nice(start)}. Now tap the return date.` : "Tap your pickup date.";
+    link.setAttribute("aria-disabled","true"); link.removeAttribute("href");
+    return;
+  }
+  const count = Math.round((end - start) / 86400000), total = count * BIKES[bike].rate;
+  $("summary").innerHTML =
+    `Pickup <b>${nice(start)}</b><br>Return <b>${nice(end)}</b><br>` +
+    `Rental (${count} day${count>1?"s":""}) <b>RM${total}</b><br>Deposit <b>RM${DEPOSIT}</b>`;
+  const text = `Hi FZONE Bike, I want to book:\nBike: ${BIKES[bike].name}\nPickup: ${nice(start)}\nReturn: ${nice(end)}\nDays: ${count}\nRental: RM${total}\nDeposit: RM${DEPOSIT}`;
+  link.href = `https://wa.me/${PHONE}?text=${encodeURIComponent(text)}`;
+  link.removeAttribute("aria-disabled");
+}
+
+$("prev").onclick = () => { view = new Date(view.getFullYear(), view.getMonth()-1, 1); draw(); };
+$("next").onclick = () => { view = new Date(view.getFullYear(), view.getMonth()+1, 1); draw(); };
+draw();
+</script>
+</body>
+</html>
